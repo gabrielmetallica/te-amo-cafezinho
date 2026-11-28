@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Para Avylla</title>
+<style>
+:root{--red:#e0283c;--bg:#000;--fg:#fff}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;color:var(--fg);font-family:Georgia,"Times New Roman",serif;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+#msg{position:fixed;left:0;right:0;bottom:calc(10vh + env(safe-area-inset-bottom,0px));text-align:center;padding:0 8vw;font-size:clamp(20px,5.4vw,32px);line-height:1.5;letter-spacing:.02em;opacity:0;transition:opacity 1.4s ease;text-shadow:0 0 16px #000,0 0 6px #000;pointer-events:none}
+#msg.on{opacity:1}
+#msg em{color:var(--red);font-style:normal}
+#start{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:var(--bg);text-align:center;padding:0 8vw;cursor:pointer}
+#start h1{margin:0;font-weight:400;font-size:clamp(34px,10vw,64px);letter-spacing:.04em}
+#start p{margin:0;font-size:clamp(16px,4.4vw,20px);opacity:.75}
+#start .heart{color:var(--red);font-size:44px;animation:beat 1.6s ease-in-out infinite}
+@keyframes beat{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+#snd{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:4;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.4);color:#fff;font-size:18px;display:none}
+#yt{position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#start .heart{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="msg"></div>
+<button id="snd" aria-label="Música">♪</button>
+<div id="start">
+  <div class="heart">♥</div>
+  <h1>Para a Avylla</h1>
+  <p>toque na tela para começar<br>(com o som ligado)</p>
+</div>
+<div id="yt"></div>
+
+<script>
+// Vídeo do YouTube que toca como música (só o áudio; o player fica escondido).
+// Para trocar, copie o código depois de "v=" ou de "youtu.be/" do link.
+const VIDEO_ID = 'KVjBCT2Lc94';
+// Segundo do vídeo em que a música começa. Mude para pular uma introdução.
+const START_AT = 0;
+
+// Texto na tela: [segundo, html]
+const MSGS = [
+  [1.5,  "Avylla,"],
+  [6,    "existe um lugar que eu só imagino<br>quando penso em você."],
+  [15,   "eu de um lado,<br>você do outro…"],
+  [22,   "e mesmo assim, nunca senti você <em>longe</em>."],
+  [31,   "Eu não quero só um pedaço de você."],
+  [39,   "Quero a sua presença,<br>todos os dias."],
+  [47,   "Viver a intensidade na mesma medida:<br>eu sentindo o que você sente,<br>você sentindo o que eu sinto."],
+  [57,   "Quando duas luzes se encontram…"],
+  [64,   "o mundo fica <em>leve</em>."],
+  [72,   "Sempre um com o outro."],
+  [81,   "Você é importante pra mim, Avylla.<br>Mais do que eu sei dizer."],
+  [93,   "eu te amo, <em>cafézinho</em> <em>♥</em>"],
+  [104,  "— Gabriel <em>♥</em>"]
+];
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const msg = document.getElementById('msg');
+let W, H, D;
+function resize(){
+  D = Math.min(window.devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  cv.width = W * D; cv.height = H * D; ctx.setTransform(D,0,0,D,0,0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0,0,W,H);
+}
+addEventListener('resize', resize); resize();
+
+const TAU = Math.PI * 2;
+const sm = x => { x = Math.max(0, Math.min(1, x)); return x*x*(3-2*x); };
+const stars = Array.from({length:150}, () => ({x:Math.random(), y:Math.random(), r:Math.random()*1.3+.3, s:Math.random()*2+.5, o:Math.random()*6}));
+let parts = [], merged = false, t0 = null, shown = -1;
+
+function glow(x, y, r, c){
+  const g = ctx.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x,y,r,0,TAU); ctx.fill();
+}
+function burst(x, y, n){
+  for (let i = 0; i < n; i++){
+    const a = Math.random()*TAU, v = Math.random()*3 + 1;
+    parts.push({x, y, vx:Math.cos(a)*v, vy:Math.sin(a)*v - 1, ay:.012, l:1, d:.004, s:Math.random()*14 + 8, h:Math.random() < .6, a:Math.random()*TAU});
+  }
+}
+function wings(cx, cy, alpha, t){
+  ctx.strokeStyle = 'rgba(255,255,255,' + alpha + ')'; ctx.lineWidth = 1.2;
+  const span = Math.min(W, H) * .5, flap = Math.sin(t*1.1) * .07;
+  for (const side of [-1, 1]){
+    for (let i = 0; i < 9; i++){
+      const ang = -.15 - i*.17 + flap, len = span * (.45 + i*.07 - (i > 6 ? (i-6)*.12 : 0));
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(side, 1); ctx.rotate(ang);
+      ctx.beginPath(); ctx.ellipse(len/2 + 10, 0, len/2, len*.07, 0, 0, TAU); ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
+function setMsg(i){
+  msg.classList.remove('on');
+  setTimeout(() => { msg.innerHTML = MSGS[i][1]; msg.classList.add('on'); }, 1300);
+}
+
+function frame(now){
+  if (t0 === null) t0 = now;
+  const t = (now - t0) / 1000;
+
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.fillRect(0,0,W,H);
+
+  const sa = sm(t/6);
+  for (const s of stars){
+    const a = sa * (.3 + .7*Math.abs(Math.sin(t*s.s*.5 + s.o)));
+    ctx.fillStyle = 'rgba(255,255,255,' + a + ')';
+    ctx.beginPath(); ctx.arc(s.x*W, s.y*H*.78, s.r, 0, TAU); ctx.fill();
+  }
+
+  // duas luzes: se afastam, giram, se aproximam e se encontram em t=60
+  const p = sm((t-14)/46), R = Math.min(W, H*.9)*.36;
+  const cx = W/2, cy = H*.38;
+  const r = (1-p)*R, th = t*.7*(1 + p*1.5), ap = sm((t-4)/6);
+  const ax = cx + Math.cos(th)*r, ay = cy + Math.sin(th)*r*.7;
+  const bx = cx - Math.cos(th)*r, by = cy - Math.sin(th)*r*.7;
+
+  ctx.globalCompositeOperation = 'lighter';
+  if (t < 60){
+    glow(ax, ay, 48, 'rgba(255,255,255,' + (.9*ap) + ')');
+    glow(bx, by, 48, 'rgba(255,40,60,' + (.9*ap) + ')');
+  } else {
+    if (!merged){ merged = true; burst(cx, cy, 110); }
+    const pulse = 1 + Math.sin(t*2)*.06;
+    glow(cx, cy, 190*pulse, 'rgba(224,40,60,.30)');
+    glow(cx, cy, 95*pulse, 'rgba(255,235,235,.95)');
+  }
+  ctx.globalCompositeOperation = 'source-over';
+
+  if (t > 62) wings(cx, cy, sm((t-62)/8)*.55, t);
+
+  // corações subindo depois do encontro
+  if (t > 62 && Math.random() < .2){
+    parts.push({x:Math.random()*W, y:H+20, vx:(Math.random()-.5)*.4, vy:-(Math.random()*1 + .6), ay:0, l:1, d:.0016, s:Math.random()*14 + 8, h:true, a:0});
+  }
+  parts = parts.filter(q => q.l > 0).slice(-450);
+  for (const q of parts){
+    q.x += q.vx; q.y += q.vy; q.vy += q.ay; q.l -= q.d;
+    ctx.globalAlpha = Math.max(q.l, 0) * .9; ctx.fillStyle = '#e0283c';
+    if (q.h){ ctx.font = q.s + 'px Georgia,serif'; ctx.textAlign = 'center'; ctx.fillText('♥', q.x, q.y); }
+    else { ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a + t); ctx.beginPath(); ctx.ellipse(0, 0, q.s*.5, q.s*.22, 0, 0, TAU); ctx.fill(); ctx.restore(); }
+  }
+  ctx.globalAlpha = 1;
+
+  // textos
+  let idx = -1;
+  for (let i = 0; i < MSGS.length; i++) if (t >= MSGS[i][0]) idx = i;
+  if (idx !== shown && idx >= 0){ shown = idx; setMsg(idx); }
+
+  requestAnimationFrame(frame);
+}
+
+// Player do YouTube (API oficial de iframe), criado já ao abrir a página
+let player = null, ytReady = false, wantPlay = false, started = false;
+const tag = document.createElement('script');
+tag.src = 'https://www.youtube.com/iframe_api';
+document.head.appendChild(tag);
+window.onYouTubeIframeAPIReady = function(){
+  player = new YT.Player('yt', {
+    width: '200', height: '200', videoId: VIDEO_ID,
+    playerVars: {playsinline:1, controls:0, disablekb:1, rel:0, modestbranding:1, start:START_AT, loop:1, playlist:VIDEO_ID},
+    events: {
+      onReady: () => { ytReady = true; if (wantPlay) player.playVideo(); },
+      onError: e => console.warn('Erro no YouTube:', e.data)
+    }
+  });
+};
+
+document.getElementById('start').addEventListener('click', async function(){
+  this.style.display = 'none';
+  document.getElementById('snd').style.display = 'block';
+  wantPlay = true;
+  if (ytReady) player.playVideo();
+  try { await navigator.wakeLock.request('screen'); } catch(e) {}
+  if (!started){ started = true; requestAnimationFrame(frame); }
+});
+document.getElementById('snd').addEventListener('click', () => {
+  if (!ytReady) return;
+  if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo();
+});
+</script>
+</body>
+</html>
